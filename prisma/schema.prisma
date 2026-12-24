@@ -1,0 +1,202 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum NotificationChannel {
+  TELEGRAM
+  WEB_PUSH
+}
+
+enum NotificationStatus {
+  SENT
+  FAILED
+}
+
+model User {
+  id           String @id @default(cuid())
+  name         String
+  email        String @unique
+  passwordHash String
+
+  timezone String @default("Asia/Phnom_Penh")
+
+  tasks                  Task[]
+  notes                  Note[]
+  dailyNotes             DailyNote[]
+  telegramConnection     TelegramConnection?
+  notificationPreference NotificationPreference?
+  notificationSetting    NotificationSetting?
+  pushSubscriptions      PushSubscription[]
+  notificationLogs       NotificationLog[]
+
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  authSessions AuthSession[]
+
+  @@map("users")
+}
+
+model Task {
+  id          String  @id @default(cuid())
+  title       String
+  description String?
+
+  scheduledAt DateTime
+  alertAt     DateTime?
+
+  isDone Boolean @default(false)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  notificationLogs NotificationLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, scheduledAt])
+  @@index([userId, isDone])
+  @@index([alertAt])
+  @@map("tasks")
+}
+
+model Note {
+  id       String  @id @default(cuid())
+  title    String
+  content  String
+  isPinned Boolean @default(false)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, isPinned])
+  @@index([userId, updatedAt])
+  @@map("notes")
+}
+
+model DailyNote {
+  id      String   @id @default(cuid())
+  date    DateTime @db.Date
+  content String
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, date])
+  @@map("daily_notes")
+}
+
+model TelegramConnection {
+  id             String    @id @default(cuid())
+  telegramChatId String    @unique
+  isConnected    Boolean   @default(true)
+  connectedAt    DateTime?
+
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("telegram_connections")
+}
+
+model NotificationPreference {
+  id              String  @id @default(cuid())
+  telegramEnabled Boolean @default(false)
+  pushEnabled     Boolean @default(true)
+
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("notification_preferences")
+}
+
+model NotificationSetting {
+  id                         String    @id @default(cuid())
+  userId                     String    @unique
+  user                       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  telegramChatId             String?
+  telegramEnabled            Boolean   @default(false)
+  pushEnabled                Boolean   @default(false)
+  reminderMinutesBefore      Int       @default(30)
+  telegramLinkTokenHash      String?   @unique
+  telegramLinkTokenExpiresAt DateTime?
+  telegramLinkTokenUsedAt    DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("notification_settings")
+}
+
+model PushSubscription {
+  id        String  @id @default(cuid())
+  endpoint  String  @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+model NotificationLog {
+  id      String              @id @default(cuid())
+  channel NotificationChannel
+  status  NotificationStatus
+
+  message String
+  error   String?
+  sentAt  DateTime?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  taskId String?
+  task   Task?   @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([taskId])
+  @@map("notification_logs")
+}
+
+model AuthSession {
+  id               String    @id @default(cuid())
+  refreshTokenHash String
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  userAgent        String?
+  ipAddress        String?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("auth_sessions")
+}
