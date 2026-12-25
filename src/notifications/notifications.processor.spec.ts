@@ -2,7 +2,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { TelegramService } from '../telegram/telegram.service.js';
-import { NotificationsProcessor } from './notifications.processor.js';
+import {
+  NotificationsProcessor,
+  formatPhnomPenhDateTime,
+} from './notifications.processor.js';
 import {
   NotificationJobData,
   buildNotificationJobId,
@@ -195,5 +198,92 @@ describe('NotificationsProcessor', () => {
 
     expect(id1).toBe(id2);
     expect(id1).not.toBe(idDifferentTime);
+  });
+
+  it('should format Telegram reminder message in Asia/Phnom_Penh without raw ISO timestamps or Ref label', async () => {
+    prisma.task.findFirst.mockResolvedValue({
+      id: 'task-1',
+      title: 'Learn English 1h',
+      description: null,
+      scheduledAt: new Date('2026-12-25T15:42:00.000Z'),
+      isDone: false,
+    });
+
+    await processor.processJob(
+      {
+        ...baseJob,
+        scheduledFor: '2026-12-25T15:41:00.000Z',
+      },
+      'job-format',
+    );
+
+    const expectedMessage = [
+      '📚 Tomorrow Reminder',
+      '',
+      'Learn English 1h',
+      '',
+      '🕒 Scheduled: Dec 25, 2026 at 10:42 PM',
+      '🔔 Reminder: Dec 25, 2026 at 10:41 PM',
+      '🌏 Timezone: Phnom Penh (UTC+7)',
+    ].join('\n');
+
+    expect(telegramService.sendMessage).toHaveBeenCalledWith(
+      '123456789',
+      expectedMessage,
+    );
+    expect(expectedMessage).not.toContain('T15:42:00.000Z');
+    expect(expectedMessage).not.toContain('Ref:');
+    expect(prisma.notificationLog.findFirst).toHaveBeenCalledWith({
+      where: {
+        userId: baseJob.userId,
+        taskId: baseJob.taskId,
+        channel: 'TELEGRAM',
+        status: 'SENT',
+        OR: [
+          { message: { contains: 'Dec 25, 2026 at 10:41 PM' } },
+          { message: { contains: '2026-12-25T15:41:00.000Z' } },
+        ],
+      },
+      select: { id: true },
+    });
+  });
+
+  it('should handle invalid or missing dates safely without throwing', async () => {
+    expect(formatPhnomPenhDateTime(null)).toBeNull();
+    expect(formatPhnomPenhDateTime(undefined)).toBeNull();
+    expect(formatPhnomPenhDateTime('')).toBeNull();
+    expect(formatPhnomPenhDateTime('not-a-date')).toBeNull();
+    expect(formatPhnomPenhDateTime(new Date('invalid'))).toBeNull();
+
+    prisma.task.findFirst.mockResolvedValue({
+      id: 'task-1',
+      title: 'Fallback date task',
+      description: 'Notes line',
+      scheduledAt: new Date('invalid'),
+      isDone: false,
+    });
+
+    const result = await processor.processJob(
+      { ...baseJob, scheduledFor: 'invalid-iso' },
+      'job-invalid-date',
+    );
+
+    expect(result).toEqual({ status: 'sent' });
+    const sentMessage = telegramService.sendMessage.mock.calls[0][1] as string;
+    expect(sentMessage).toContain('🕒 Scheduled: Not scheduled');
+    expect(sentMessage).toContain('🔔 Reminder: Unavailable');
+    expect(sentMessage).not.toContain('Invalid Date');
+  });
+
+  it('should convert UTC timestamps crossing midnight accurately to Asia/Phnom_Penh (UTC+7)', () => {
+    expect(formatPhnomPenhDateTime('2026-12-25T15:42:00.000Z')).toBe(
+      'Dec 25, 2026 at 10:42 PM',
+    );
+    expect(formatPhnomPenhDateTime('2026-12-25T18:30:00.000Z')).toBe(
+      'Dec 26, 2026 at 1:30 AM',
+    );
+    expect(formatPhnomPenhDateTime(new Date('2026-12-25T09:00:00.000Z'))).toBe(
+      'Dec 25, 2026 at 4:00 PM',
+    );
   });
 });

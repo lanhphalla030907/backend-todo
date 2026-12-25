@@ -14,6 +14,47 @@ import {
   getRedisConnectionConfig,
 } from './notifications.types.js';
 
+export const PHNOM_PENH_TIMEZONE = 'Asia/Phnom_Penh';
+
+export function formatPhnomPenhDateTime(
+  value: Date | string | null | undefined,
+): string | null {
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
+
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: PHNOM_PENH_TIMEZONE,
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).formatToParts(date);
+
+  const lookup = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? '';
+
+  const month = lookup('month');
+  const day = lookup('day');
+  const year = lookup('year');
+  const hour = lookup('hour');
+  const minute = lookup('minute');
+  const dayPeriod = lookup('dayPeriod');
+
+  if (!month || !day || !year || !hour || !minute || !dayPeriod) {
+    return null;
+  }
+
+  return `${month} ${day}, ${year} at ${hour}:${minute} ${dayPeriod}`;
+}
+
 @Injectable()
 export class NotificationsProcessor implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(NotificationsProcessor.name);
@@ -77,15 +118,19 @@ export class NotificationsProcessor implements OnModuleInit, OnModuleDestroy {
     data: NotificationJobData,
     jobId?: string,
   ): Promise<NotificationJobResult> {
+    const formattedReminderTime = formatPhnomPenhDateTime(data.scheduledFor);
     const existingLog = await this.prisma.notificationLog.findFirst({
       where: {
         userId: data.userId,
         taskId: data.taskId,
         channel: 'TELEGRAM',
         status: 'SENT',
-        message: {
-          contains: data.scheduledFor,
-        },
+        OR: [
+          ...(formattedReminderTime
+            ? [{ message: { contains: formattedReminderTime } }]
+            : []),
+          { message: { contains: data.scheduledFor } },
+        ],
       },
       select: { id: true },
     });
@@ -192,15 +237,24 @@ export class NotificationsProcessor implements OnModuleInit, OnModuleDestroy {
     task: {
       title: string;
       description: string | null;
-      scheduledAt: Date;
+      scheduledAt: Date | null | undefined;
     },
     scheduledFor: string,
   ): string {
+    const scheduledLabel =
+      formatPhnomPenhDateTime(task.scheduledAt) ?? 'Not scheduled';
+    const reminderLabel =
+      formatPhnomPenhDateTime(scheduledFor) ?? 'Unavailable';
+
     const lines = [
-      `Tomorrow Reminder: ${task.title}`,
+      '📚 Tomorrow Reminder',
+      '',
+      task.title,
       ...(task.description ? [task.description] : []),
-      `Scheduled: ${task.scheduledAt.toISOString()}`,
-      `Ref: ${scheduledFor}`,
+      '',
+      `🕒 Scheduled: ${scheduledLabel}`,
+      `🔔 Reminder: ${reminderLabel}`,
+      '🌏 Timezone: Phnom Penh (UTC+7)',
     ];
 
     return lines.join('\n');

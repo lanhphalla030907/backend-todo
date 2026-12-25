@@ -251,4 +251,93 @@ describe('DashboardService', () => {
       expect(call[0].where.userId).toBe(targetUserId);
     }
   });
+
+  describe('getAnalytics', () => {
+    it('returns continuous 7-day activity series bucketed in Asia/Phnom_Penh timezone', async () => {
+      prisma.task.findMany
+        .mockResolvedValueOnce([
+          // 2026-12-24 16:59:59Z = 2026-12-24 23:59:59+07 -> 2026-12-24
+          { createdAt: new Date('2026-12-24T16:59:59.000Z') },
+          // 2026-12-24 17:00:00Z = 2026-12-25 00:00:00+07 -> 2026-12-25
+          { createdAt: new Date('2026-12-24T17:00:00.000Z') },
+          // 2026-12-25 02:00:00Z = 2026-12-25 09:00:00+07 -> 2026-12-25
+          { createdAt: new Date('2026-12-25T02:00:00.000Z') },
+        ])
+        .mockResolvedValueOnce([
+          { updatedAt: new Date('2026-12-25T03:00:00.000Z') },
+        ]);
+
+      prisma.task.count
+        .mockResolvedValueOnce(4) // completed
+        .mockResolvedValueOnce(2) // overdue
+        .mockResolvedValueOnce(5); // pending
+
+      const result = await service.getAnalytics(mockUserId, '7d');
+
+      expect(result.data.range).toBe('7d');
+      expect(result.data.timezone).toBe('Asia/Phnom_Penh');
+      expect(result.data.activity).toHaveLength(7);
+      expect(result.data.activity).toEqual([
+        { date: '2026-12-19', created: 0, completed: 0 },
+        { date: '2026-12-20', created: 0, completed: 0 },
+        { date: '2026-12-21', created: 0, completed: 0 },
+        { date: '2026-12-22', created: 0, completed: 0 },
+        { date: '2026-12-23', created: 0, completed: 0 },
+        { date: '2026-12-24', created: 1, completed: 0 },
+        { date: '2026-12-25', created: 2, completed: 1 },
+      ]);
+      expect(result.data.statusDistribution).toEqual({
+        completed: 4,
+        pending: 5,
+        overdue: 2,
+      });
+      expect(result.data.totalTasks).toBe(11);
+    });
+
+    it('supports 30d and 90d ranges with continuous zero-filled dates', async () => {
+      prisma.task.findMany.mockResolvedValue([]);
+      prisma.task.count.mockResolvedValue(0);
+
+      const res30 = await service.getAnalytics(mockUserId, '30d');
+      expect(res30.data.range).toBe('30d');
+      expect(res30.data.activity).toHaveLength(30);
+      expect(res30.data.activity[0].date).toBe('2026-11-26');
+      expect(res30.data.activity[29].date).toBe('2026-12-25');
+
+      const res90 = await service.getAnalytics(mockUserId, '90d');
+      expect(res90.data.range).toBe('90d');
+      expect(res90.data.activity).toHaveLength(90);
+      expect(res90.data.activity[89].date).toBe('2026-12-25');
+    });
+
+    it('returns empty zero-filled analytics when user has no tasks', async () => {
+      prisma.task.findMany.mockResolvedValue([]);
+      prisma.task.count.mockResolvedValue(0);
+
+      const result = await service.getAnalytics(mockUserId, '7d');
+
+      expect(result.data.totalTasks).toBe(0);
+      expect(result.data.statusDistribution).toEqual({
+        completed: 0,
+        pending: 0,
+        overdue: 0,
+      });
+      expect(result.data.activity.every((d) => d.created === 0 && d.completed === 0)).toBe(true);
+    });
+
+    it('scopes every analytics Prisma query strictly to the authenticated userId', async () => {
+      const targetUserId = 'analytics-user-99';
+      prisma.task.findMany.mockResolvedValue([]);
+      prisma.task.count.mockResolvedValue(0);
+
+      await service.getAnalytics(targetUserId, '7d');
+
+      for (const call of prisma.task.findMany.mock.calls) {
+        expect(call[0].where.userId).toBe(targetUserId);
+      }
+      for (const call of prisma.task.count.mock.calls) {
+        expect(call[0].where.userId).toBe(targetUserId);
+      }
+    });
+  });
 });

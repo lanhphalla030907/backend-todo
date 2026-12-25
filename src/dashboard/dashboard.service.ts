@@ -1,10 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { getUtcRangeForLocalDate } from '../tasks/tasks.service.js';
+import type { AnalyticsRange } from './dto/dashboard-analytics-query.dto.js';
 
 const DASHBOARD_TIMEZONE = 'Asia/Phnom_Penh';
 const UPCOMING_TASKS_LIMIT = 5;
 const PINNED_NOTES_LIMIT = 5;
+const RANGE_DAYS: Record<AnalyticsRange, number> = {
+  '7d': 7,
+  '30d': 30,
+  '90d': 90,
+};
 
 const TASK_SELECT = {
   id: true,
@@ -33,6 +39,15 @@ function getLocalDateString(date: Date, timeZone: string): string {
     month: '2-digit',
     day: '2-digit',
   }).format(date);
+}
+
+function shiftDateString(dateStr: string, deltaDays: number): string {
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const utc = new Date(Date.UTC(year, month - 1, day + deltaDays));
+  const y = utc.getUTCFullYear();
+  const m = String(utc.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(utc.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 @Injectable()
@@ -125,6 +140,111 @@ export class DashboardService {
           totalToday,
           completionPercentage,
         },
+      },
+    };
+  }
+
+  async getAnalytics(userId: string, range: AnalyticsRange = '7d') {
+    const safeRange: AnalyticsRange = range in RANGE_DAYS ? range : '7d';
+    const totalDays = RANGE_DAYS[safeRange];
+    const now = new Date();
+    const todayDateStr = getLocalDateString(now, DASHBOARD_TIMEZONE);
+    const startDateStr = shiftDateString(todayDateStr, -(totalDays - 1));
+
+    const { start: rangeStart } = getUtcRangeForLocalDate(
+      startDateStr,
+      DASHBOARD_TIMEZONE,
+    );
+    const { end: rangeEnd } = getUtcRangeForLocalDate(
+      todayDateStr,
+      DASHBOARD_TIMEZONE,
+    );
+
+    const [
+      createdTasks,
+      completedTasksInRange,
+      completedCount,
+      overdueCount,
+      pendingCount,
+    ] = await Promise.all([
+      this.prisma.task.findMany({
+        where: {
+          userId,
+          createdAt: {
+            gte: rangeStart,
+            lt: rangeEnd,
+          },
+        },
+        select: { createdAt: true },
+      }),
+      this.prisma.task.findMany({
+        where: {
+          userId,
+          isDone: true,
+          updatedAt: {
+            gte: rangeStart,
+            lt: rangeEnd,
+          },
+        },
+        select: { updatedAt: true },
+      }),
+      this.prisma.task.count({
+        where: {
+          userId,
+          isDone: true,
+        },
+      }),
+      this.prisma.task.count({
+        where: {
+          userId,
+          isDone: false,
+          scheduledAt: { lt: now },
+        },
+      }),
+      this.prisma.task.count({
+        where: {
+          userId,
+          isDone: false,
+          scheduledAt: { gte: now },
+        },
+      }),
+    ]);
+
+    const createdByDate = new Map<string, number>();
+    const completedByDate = new Map<string, number>();
+
+    for (const task of createdTasks) {
+      const dateKey = getLocalDateString(task.createdAt, DASHBOARD_TIMEZONE);
+      createdByDate.set(dateKey, (createdByDate.get(dateKey) ?? 0) + 1);
+    }
+
+    for (const task of completedTasksInRange) {
+      const dateKey = getLocalDateString(task.updatedAt, DASHBOARD_TIMEZONE);
+      completedByDate.set(dateKey, (completedByDate.get(dateKey) ?? 0) + 1);
+    }
+
+    const activity = Array.from({ length: totalDays }, (_, index) => {
+      const date = shiftDateString(startDateStr, index);
+      return {
+        date,
+        created: createdByDate.get(date) ?? 0,
+        completed: completedByDate.get(date) ?? 0,
+      };
+    });
+
+    const totalTasks = completedCount + pendingCount + overdueCount;
+
+    return {
+      data: {
+        range: safeRange,
+        timezone: DASHBOARD_TIMEZONE,
+        activity,
+        statusDistribution: {
+          completed: completedCount,
+          pending: pendingCount,
+          overdue: overdueCount,
+        },
+        totalTasks,
       },
     };
   }
