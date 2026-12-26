@@ -8,6 +8,7 @@ import * as argon2 from 'argon2';
 import { randomUUID } from 'crypto';
 
 import { PrismaService } from '../prisma/prisma.service.js';
+import { Role } from '../generated/prisma/enums.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 
@@ -43,6 +44,7 @@ export class AuthService {
         id: true,
         name: true,
         email: true,
+        role: true,
         timezone: true,
         createdAt: true,
       },
@@ -81,6 +83,7 @@ export class AuthService {
     const accessToken = await this.jwtService.signAsync({
       sub: user.id,
       email: user.email,
+      role: user.role,
     });
 
     // Generate refresh token
@@ -117,6 +120,7 @@ export class AuthService {
         id: user.id,
         name: user.name,
         email: user.email,
+        role: user.role,
         timezone: user.timezone,
       },
     };
@@ -138,6 +142,9 @@ export class AuthService {
 
     const session = await this.prisma.authSession.findUnique({
       where: { id: payload.sid },
+      include: {
+        user: { select: { role: true, email: true } },
+      },
     });
 
     if (
@@ -158,9 +165,11 @@ export class AuthService {
       throw new UnauthorizedException('Invalid refresh token');
     }
 
-    // Generate new access token
+    // Generate new access token with the latest role from the database
     const accessToken = await this.jwtService.signAsync({
       sub: payload.sub,
+      email: session.user.email,
+      role: session.user.role,
     });
 
     // Generate new refresh token for the same session
@@ -252,24 +261,25 @@ export class AuthService {
     return { message: 'Logout successful' };
   }
   async getMe(userId: string) {
-  const user = await this.prisma.user.findUnique({
-    where: { id: userId },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      timezone: true,
-      createdAt: true,
-    },
-  });
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        timezone: true,
+        createdAt: true,
+      },
+    });
 
-  if (!user) {
-    throw new UnauthorizedException('User not found');
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    return {
+      message: 'User retrieved successfully',
+      user,
+    };
   }
-
-  return {
-    message: 'User retrieved successfully',
-    user,
-  };
-}
 }

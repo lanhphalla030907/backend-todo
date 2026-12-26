@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import { TrackActivity } from '../activity/activity.decorator.js';
 import { TasksService } from './tasks.service.js';
 import { CreateTaskDto } from './dto/create-task.dto.js';
 import { UpdateTaskDto } from './dto/update-task.dto.js';
@@ -18,6 +19,7 @@ import { QueryTaskDto } from './dto/query-task.dto.js';
 
 @Controller('tasks')
 @UseGuards(JwtAuthGuard)
+@TrackActivity()
 export class TasksController {
   constructor(private readonly tasksService: TasksService) {}
 

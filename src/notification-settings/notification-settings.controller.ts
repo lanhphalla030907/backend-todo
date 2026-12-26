@@ -9,11 +9,13 @@ import {
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import { TrackActivity } from '../activity/activity.decorator.js';
 import { NotificationSettingsService } from './notification-settings.service.js';
 import { UpdateNotificationSettingsDto } from './dto/update-notification-settings.dto.js';
 
 @Controller('notification-settings')
 @UseGuards(JwtAuthGuard)
+@TrackActivity()
 export class NotificationSettingsController {
   constructor(
     private readonly notificationSettingsService: NotificationSettingsService,

@@ -3,12 +3,21 @@
 import "dotenv/config";
 import { defineConfig } from "prisma/config";
 
+const isProduction = process.env["NODE_ENV"]?.trim().toLowerCase() === "production";
+const migrationUrl = process.env["DIRECT_URL"]?.trim() || (isProduction ? undefined : process.env["DATABASE_URL"]?.trim());
+
+if (isProduction && !migrationUrl) {
+  throw new Error(
+    "Missing required production environment variable: DIRECT_URL (unpooled PostgreSQL connection for Prisma migrations)",
+  );
+}
+
 export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
     path: "prisma/migrations",
   },
   datasource: {
-    url: process.env["DATABASE_URL"],
+    url: migrationUrl,
   },
 });

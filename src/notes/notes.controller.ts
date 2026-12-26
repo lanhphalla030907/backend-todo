@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
+import { TrackActivity } from '../activity/activity.decorator.js';
 import { NotesService } from './notes.service.js';
 import { CreateNoteDto } from './dto/create-note.dto.js';
 import { UpdateNoteDto } from './dto/update-note.dto.js';
@@ -18,6 +19,7 @@ import { QueryNoteDto } from './dto/query-note.dto.js';
 
 @Controller('notes')
 @UseGuards(JwtAuthGuard)
+@TrackActivity()
 export class NotesController {
   constructor(private readonly notesService: NotesService) {}
 

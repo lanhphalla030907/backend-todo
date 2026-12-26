@@ -74,6 +74,10 @@ With Mau, you can deploy your application in just a few clicks, allowing you to 
 
 In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
 
+## Documentation
+
+- [API Rate Limiting](./docs/rate-limiting.md) — Rate-limit policies, Redis configuration, Render proxy setup, and HTTP 429 verification.
+
 [NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
 
 - **Distributed tracing:** Follow requests across services and understand how they flow through your system.

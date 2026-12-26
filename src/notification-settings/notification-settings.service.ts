@@ -3,6 +3,10 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import {
+  DAILY_REMINDER_TIME_REGEX,
+  DEFAULT_DAILY_REMINDER_TIME,
+} from '../notifications/daily-reminder.service.js';
 import { UpdateNotificationSettingsDto } from './dto/update-notification-settings.dto.js';
 
 const TELEGRAM_LINK_TOKEN_TTL_MS = 10 * 60 * 1000; // 10 minutes
@@ -15,6 +19,8 @@ const NOTIFICATION_SETTING_SELECT = {
   telegramEnabled: true,
   pushEnabled: true,
   reminderMinutesBefore: true,
+  dailyReminderEnabled: true,
+  dailyReminderTime: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -25,6 +31,8 @@ export interface NotificationSettingsResponse {
   telegramEnabled: boolean;
   pushEnabled: boolean;
   reminderMinutesBefore: number;
+  dailyReminderEnabled: boolean;
+  dailyReminderTime: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -72,6 +80,19 @@ export class NotificationSettingsService {
         );
       }
       updateData.reminderMinutesBefore = dto.reminderMinutesBefore;
+    }
+
+    if (dto.dailyReminderEnabled !== undefined) {
+      updateData.dailyReminderEnabled = dto.dailyReminderEnabled;
+    }
+
+    if (dto.dailyReminderTime !== undefined) {
+      if (!DAILY_REMINDER_TIME_REGEX.test(dto.dailyReminderTime)) {
+        throw new BadRequestException(
+          'dailyReminderTime must be in HH:mm format (00:00 to 23:59)',
+        );
+      }
+      updateData.dailyReminderTime = dto.dailyReminderTime;
     }
 
     if (Object.keys(updateData).length === 0) {
@@ -230,6 +251,8 @@ export class NotificationSettingsService {
         telegramEnabled: false,
         pushEnabled: false,
         reminderMinutesBefore: 30,
+        dailyReminderEnabled: true,
+        dailyReminderTime: DEFAULT_DAILY_REMINDER_TIME,
       },
       select: NOTIFICATION_SETTING_SELECT,
     });
@@ -241,6 +264,8 @@ export class NotificationSettingsService {
     telegramEnabled: boolean;
     pushEnabled: boolean;
     reminderMinutesBefore: number;
+    dailyReminderEnabled: boolean;
+    dailyReminderTime: string;
     createdAt: Date;
     updatedAt: Date;
   }): NotificationSettingsResponse {
@@ -250,6 +275,8 @@ export class NotificationSettingsService {
       telegramEnabled: setting.telegramEnabled,
       pushEnabled: setting.pushEnabled,
       reminderMinutesBefore: setting.reminderMinutesBefore,
+      dailyReminderEnabled: setting.dailyReminderEnabled,
+      dailyReminderTime: setting.dailyReminderTime,
       createdAt: setting.createdAt,
       updatedAt: setting.updatedAt,
     };

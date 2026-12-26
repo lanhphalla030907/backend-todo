@@ -32,24 +32,86 @@ export function buildNotificationJobId(data: NotificationJobData): string {
   return `${data.notificationType}-${data.taskId}-${digest}`;
 }
 
-export function getRedisConnectionConfig(): {
+export interface RedisConnectionConfig {
   host: string;
   port: number;
+  username?: string;
   password?: string;
+  tls?: Record<string, never>;
   maxRetriesPerRequest: null;
   lazyConnect: boolean;
-} {
-  const parsedPort = Number(process.env.REDIS_PORT ?? 6379);
-  const port =
-    Number.isInteger(parsedPort) && parsedPort > 0 && parsedPort <= 65535
-      ? parsedPort
-      : 6379;
+}
 
-  const password = process.env.REDIS_PASSWORD?.trim();
+function parseRedisPort(raw: string | undefined): number {
+  const parsedPort = Number(raw ?? 6379);
+  return Number.isInteger(parsedPort) && parsedPort > 0 && parsedPort <= 65535
+    ? parsedPort
+    : 6379;
+}
+
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * Resolves Redis connection options from environment variables.
+ *
+ * `REDIS_URL` (`redis://` or `rediss://`) takes precedence when provided,
+ * including ACL username/password and TLS for `rediss://`. Falls back to
+ * `REDIS_HOST`, `REDIS_PORT`, and `REDIS_PASSWORD` for local/legacy setups.
+ *
+ * Never includes credentials or raw URLs in thrown error messages.
+ */
+export function getRedisConnectionConfig(
+  env: NodeJS.ProcessEnv = process.env,
+): RedisConnectionConfig {
+  const rawUrl = env.REDIS_URL?.trim();
+
+  if (rawUrl) {
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      throw new Error(
+        'Invalid REDIS_URL: expected a valid redis:// or rediss:// URL',
+      );
+    }
+
+    if (parsed.protocol !== 'redis:' && parsed.protocol !== 'rediss:') {
+      throw new Error(
+        'Invalid REDIS_URL protocol: expected redis:// or rediss://',
+      );
+    }
+
+    if (!parsed.hostname) {
+      throw new Error('Invalid REDIS_URL: hostname is required');
+    }
+
+    const username = parsed.username ? safeDecode(parsed.username) : undefined;
+    const password = parsed.password ? safeDecode(parsed.password) : undefined;
+    const port = parsed.port ? parseRedisPort(parsed.port) : 6379;
+    const useTls = parsed.protocol === 'rediss:';
+
+    return {
+      host: parsed.hostname,
+      port,
+      ...(username ? { username } : {}),
+      ...(password ? { password } : {}),
+      ...(useTls ? { tls: {} } : {}),
+      maxRetriesPerRequest: null,
+      lazyConnect: true,
+    };
+  }
+
+  const password = env.REDIS_PASSWORD?.trim();
 
   return {
-    host: process.env.REDIS_HOST?.trim() || '127.0.0.1',
-    port,
+    host: env.REDIS_HOST?.trim() || '127.0.0.1',
+    port: parseRedisPort(env.REDIS_PORT),
     ...(password ? { password } : {}),
     maxRetriesPerRequest: null,
     lazyConnect: true,

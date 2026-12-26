@@ -7,6 +7,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { TelegramService } from './telegram.service.js';
+import { RateLimit } from '../rate-limit/rate-limit.decorator.js';
 
 @Controller('telegram')
 export class TelegramController {
@@ -14,6 +15,7 @@ export class TelegramController {
 
   @Post('webhook')
   @HttpCode(HttpStatus.OK)
+  @RateLimit('telegramWebhook')
   handleWebhook(
     @Headers('x-telegram-bot-api-secret-token')
     secretToken: string | string[] | undefined,

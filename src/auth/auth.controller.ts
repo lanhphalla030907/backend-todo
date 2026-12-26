@@ -6,17 +6,20 @@ import { CurrentUser } from './decorators/current-user.decorator.js';
 import { AuthService } from './auth.service.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
+import { RateLimit } from '../rate-limit/rate-limit.decorator.js';
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
+  @RateLimit('register')
   register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
   }
 
   @Post('login')
+  @RateLimit('login')
   async login(
     @Body() dto: LoginDto,
     @Req() req: Request,
@@ -44,6 +47,7 @@ export class AuthController {
     };
   }
   @Post('refresh')
+  @RateLimit('refresh')
   async refresh(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,

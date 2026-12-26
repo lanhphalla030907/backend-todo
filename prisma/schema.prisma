@@ -17,11 +17,17 @@ enum NotificationStatus {
   FAILED
 }
 
+enum Role {
+  USER
+  ADMIN
+}
+
 model User {
   id           String @id @default(cuid())
   name         String
   email        String @unique
   passwordHash String
+  role         Role   @default(USER)
 
   timezone String @default("Asia/Phnom_Penh")
 
@@ -33,11 +39,15 @@ model User {
   notificationSetting    NotificationSetting?
   pushSubscriptions      PushSubscription[]
   notificationLogs       NotificationLog[]
+  dailyReminderLogs      DailyReminderLog[]
 
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
+  lastActiveAt DateTime?
+
   authSessions AuthSession[]
 
+  @@index([lastActiveAt])
   @@map("users")
 }
 
@@ -134,6 +144,8 @@ model NotificationSetting {
   telegramEnabled            Boolean   @default(false)
   pushEnabled                Boolean   @default(false)
   reminderMinutesBefore      Int       @default(30)
+  dailyReminderEnabled       Boolean   @default(true)
+  dailyReminderTime          String    @default("20:00")
   telegramLinkTokenHash      String?   @unique
   telegramLinkTokenExpiresAt DateTime?
   telegramLinkTokenUsedAt    DateTime?
@@ -180,6 +192,27 @@ model NotificationLog {
   @@index([userId, createdAt])
   @@index([taskId])
   @@map("notification_logs")
+}
+
+model DailyReminderLog {
+  id             String             @id @default(cuid())
+  userId         String
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  localDate      String
+  status         NotificationStatus
+  taskCount      Int
+  claimedAt      DateTime?
+  leaseExpiresAt DateTime?
+  sentAt         DateTime?
+  error          String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, localDate])
+  @@index([localDate])
+  @@index([status, leaseExpiresAt])
+  @@map("daily_reminder_logs")
 }
 
 model AuthSession {

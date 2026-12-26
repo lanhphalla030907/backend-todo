@@ -17,6 +17,8 @@ const baseSetting = {
   telegramEnabled: false,
   pushEnabled: false,
   reminderMinutesBefore: 30,
+  dailyReminderEnabled: true,
+  dailyReminderTime: '20:00',
   createdAt: fixedNow,
   updatedAt: fixedNow,
 };
@@ -93,6 +95,8 @@ describe('NotificationSettingsService', () => {
             telegramEnabled: false,
             pushEnabled: false,
             reminderMinutesBefore: 30,
+            dailyReminderEnabled: true,
+            dailyReminderTime: '20:00',
           },
         }),
       );
@@ -103,6 +107,8 @@ describe('NotificationSettingsService', () => {
           telegramEnabled: false,
           pushEnabled: false,
           reminderMinutesBefore: 30,
+          dailyReminderEnabled: true,
+          dailyReminderTime: '20:00',
           createdAt: fixedNow,
           updatedAt: fixedNow,
         },
@@ -183,6 +189,35 @@ describe('NotificationSettingsService', () => {
       ).rejects.toThrow(BadRequestException);
 
       expect(prisma.notificationSetting.update).not.toHaveBeenCalled();
+    });
+
+    it('should update dailyReminderEnabled and dailyReminderTime and reject invalid HH:mm values', async () => {
+      prisma.notificationSetting.findUnique.mockResolvedValue(baseSetting);
+      prisma.notificationSetting.update.mockResolvedValue({
+        ...baseSetting,
+        dailyReminderEnabled: false,
+        dailyReminderTime: '21:30',
+      });
+
+      const updated = await service.updateSettings(mockUserId, {
+        dailyReminderEnabled: false,
+        dailyReminderTime: '21:30',
+      });
+
+      expect(updated.data.dailyReminderEnabled).toBe(false);
+      expect(updated.data.dailyReminderTime).toBe('21:30');
+
+      await expect(
+        service.updateSettings(mockUserId, { dailyReminderTime: '24:00' }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.updateSettings(mockUserId, { dailyReminderTime: '8:00' }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.updateSettings(mockUserId, { dailyReminderTime: '20:60' }),
+      ).rejects.toThrow(BadRequestException);
     });
 
     it('should never allow setting telegramChatId directly', async () => {
