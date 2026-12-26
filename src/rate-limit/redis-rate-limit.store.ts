@@ -4,6 +4,7 @@ import {
   Logger,
   OnModuleDestroy,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { Redis } from 'ioredis';
 import { getRedisConnectionConfig } from '../notifications/notifications.types.js';
@@ -57,6 +58,11 @@ export interface RedisRateLimitStoreOptions {
   readyTimeoutMs?: number;
 }
 
+export const REDIS_RATE_LIMIT_CLIENT = Symbol('REDIS_RATE_LIMIT_CLIENT');
+export const REDIS_RATE_LIMIT_STORE_OPTIONS = Symbol(
+  'REDIS_RATE_LIMIT_STORE_OPTIONS',
+);
+
 const LOG_THROTTLE_MS = 30_000;
 const DEFAULT_READY_TIMEOUT_MS = 2500;
 
@@ -85,7 +91,11 @@ export class RedisRateLimitStore
   constructor(
     @Inject(RATE_LIMIT_CONFIG_TOKEN)
     private readonly config: RateLimitConfig,
+    @Optional()
+    @Inject(REDIS_RATE_LIMIT_CLIENT)
     client?: RedisRateLimitClient,
+    @Optional()
+    @Inject(REDIS_RATE_LIMIT_STORE_OPTIONS)
     options?: RedisRateLimitStoreOptions,
   ) {
     this.readyTimeoutMs = options?.readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS;

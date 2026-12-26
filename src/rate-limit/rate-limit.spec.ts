@@ -7,10 +7,12 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import { Test } from '@nestjs/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppController } from '../app.controller.js';
 import { getRedisConnectionConfig } from '../notifications/notifications.types.js';
 import {
+  RATE_LIMIT_CONFIG_TOKEN,
   loadRateLimitConfig,
   type RateLimitConfig,
 } from './rate-limit.config.js';
@@ -21,13 +23,17 @@ import {
   SkipRateLimit,
 } from './rate-limit.decorator.js';
 import { RateLimitGuard } from './rate-limit.guard.js';
+import { RateLimitModule } from './rate-limit.module.js';
 import {
   MemoryRateLimitStore,
+  RATE_LIMIT_STORE,
   RateLimitStorageUnavailableException,
   buildRateLimitKey,
   resolveClientIp,
 } from './rate-limit.store.js';
 import {
+  REDIS_RATE_LIMIT_CLIENT,
+  REDIS_RATE_LIMIT_STORE_OPTIONS,
   RedisRateLimitStore,
   type RedisRateLimitClient,
 } from './redis-rate-limit.store.js';
@@ -696,5 +702,57 @@ describe('RedisRateLimitStore', () => {
 
     const second = await store.increment('rl:login:ip:dev', 1, 60);
     expect(second.allowed).toBe(false);
+  });
+});
+
+describe('RateLimitModule dependency injection', () => {
+  it('compiles RateLimitModule and resolves RedisRateLimitStore with optional dependencies omitted', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [RateLimitModule],
+    }).compile();
+
+    const store = moduleRef.get(RATE_LIMIT_STORE);
+    const config = moduleRef.get<RateLimitConfig>(RATE_LIMIT_CONFIG_TOKEN);
+
+    expect(store).toBeInstanceOf(RedisRateLimitStore);
+    expect(config.global.max).toBeGreaterThan(0);
+
+    await moduleRef.close();
+  });
+
+  it('supports injecting REDIS_RATE_LIMIT_CLIENT and REDIS_RATE_LIMIT_STORE_OPTIONS via explicit tokens', async () => {
+    const fakeClient: RedisRateLimitClient = {
+      status: 'ready',
+      connect: vi.fn().mockResolvedValue(undefined),
+      eval: vi.fn().mockResolvedValue([1, 60]),
+      quit: vi.fn().mockResolvedValue('OK'),
+      disconnect: vi.fn(),
+      on: vi.fn(),
+    };
+
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        {
+          provide: RATE_LIMIT_CONFIG_TOKEN,
+          useValue: loadRateLimitConfig({ NODE_ENV: 'production' }),
+        },
+        {
+          provide: REDIS_RATE_LIMIT_CLIENT,
+          useValue: fakeClient,
+        },
+        {
+          provide: REDIS_RATE_LIMIT_STORE_OPTIONS,
+          useValue: { readyTimeoutMs: 500 },
+        },
+        RedisRateLimitStore,
+      ],
+    }).compile();
+
+    const store = moduleRef.get(RedisRateLimitStore);
+    const result = await store.increment('rl:di:test', 5, 60);
+    expect(result.allowed).toBe(true);
+    expect(fakeClient.eval).toHaveBeenCalledTimes(1);
+
+    await moduleRef.close();
   });
 });
