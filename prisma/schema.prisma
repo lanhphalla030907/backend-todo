@@ -22,6 +22,62 @@ enum Role {
   ADMIN
 }
 
+enum NoteCategory {
+  PROGRAMMING
+  STUDY
+  PERSONAL
+  PROJECT
+  MEETING
+  IDEAS
+  OTHER
+}
+
+enum FlashcardState {
+  NEW
+  LEARNING
+  REVIEW
+}
+
+enum ReviewRating {
+  AGAIN
+  HARD
+  GOOD
+  EASY
+}
+
+enum HabitCategory {
+  HEALTH
+  FITNESS
+  STUDY
+  PRODUCTIVITY
+  MINDFULNESS
+  FINANCE
+  PERSONAL
+  OTHER
+}
+
+enum HabitFrequency {
+  DAILY
+  SELECTED_DAYS
+}
+
+enum FocusSessionType {
+  FOCUS
+  SHORT_BREAK
+  LONG_BREAK
+}
+
+enum FocusSessionStatus {
+  IN_PROGRESS
+  COMPLETED
+  INTERRUPTED
+}
+
+enum FocusSessionMode {
+  POMODORO
+  CUSTOM
+}
+
 model User {
   id           String @id @default(cuid())
   name         String
@@ -40,9 +96,19 @@ model User {
   pushSubscriptions      PushSubscription[]
   notificationLogs       NotificationLog[]
   dailyReminderLogs      DailyReminderLog[]
+  flashcards             Flashcard[]
+  flashcardReviewLogs    FlashcardReviewLog[]
+  weeklyReflections      WeeklyReflection[]
+  flashcardReminderLogs  FlashcardReminderLog[]
+  habits                 Habit[]
+  habitCompletions       HabitCompletion[]
+  habitReminderLogs      HabitReminderLog[]
+  focusSessions          FocusSession[]
+  focusDailyGoal         FocusDailyGoal?
+  focusNotificationLogs  FocusNotificationLog[]
 
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
   lastActiveAt DateTime?
 
   authSessions AuthSession[]
@@ -65,6 +131,7 @@ model Task {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   notificationLogs NotificationLog[]
+  focusSessions    FocusSession[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -76,19 +143,25 @@ model Task {
 }
 
 model Note {
-  id       String  @id @default(cuid())
+  id       String       @id @default(cuid())
   title    String
   content  String
-  isPinned Boolean @default(false)
+  category NoteCategory @default(OTHER)
+  tags     String[]     @default([])
+  isPinned Boolean      @default(false)
 
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  flashcards Flashcard[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([userId, isPinned])
   @@index([userId, updatedAt])
+  @@index([userId, createdAt])
+  @@index([userId, category])
   @@map("notes")
 }
 
@@ -146,6 +219,9 @@ model NotificationSetting {
   reminderMinutesBefore      Int       @default(30)
   dailyReminderEnabled       Boolean   @default(true)
   dailyReminderTime          String    @default("20:00")
+  flashcardReminderEnabled   Boolean   @default(true)
+  flashcardReminderTime      String    @default("09:00")
+  focusNotificationEnabled   Boolean   @default(true)
   telegramLinkTokenHash      String?   @unique
   telegramLinkTokenExpiresAt DateTime?
   telegramLinkTokenUsedAt    DateTime?
@@ -232,4 +308,230 @@ model AuthSession {
   @@index([userId])
   @@index([expiresAt])
   @@map("auth_sessions")
+}
+
+model Flashcard {
+  id       String       @id @default(cuid())
+  question String
+  answer   String
+  category NoteCategory @default(OTHER)
+  tags     String[]     @default([])
+
+  // Spaced repetition scheduling state (SM-2)
+  state          FlashcardState @default(NEW)
+  easeFactor     Float          @default(2.5)
+  intervalDays   Int            @default(0)
+  repetitions    Int            @default(0)
+  lapses         Int            @default(0)
+  learningStep   Int            @default(0)
+  dueAt          DateTime       @default(now())
+  lastReviewedAt DateTime?
+
+  // Ownership & optional PKM Note link
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  noteId String?
+  note   Note?   @relation(fields: [noteId], references: [id], onDelete: SetNull)
+
+  reviewLogs FlashcardReviewLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, dueAt])
+  @@index([userId, state])
+  @@index([userId, category])
+  @@index([userId, noteId])
+  @@map("flashcards")
+}
+
+model FlashcardReviewLog {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  flashcardId String
+  flashcard   Flashcard @relation(fields: [flashcardId], references: [id], onDelete: Cascade)
+
+  rating           ReviewRating
+  previousState    FlashcardState
+  nextState        FlashcardState
+  previousEase     Float
+  nextEase         Float
+  previousInterval Int
+  nextInterval     Int
+  reviewedAt       DateTime       @default(now())
+  localDate        String
+
+  @@index([userId, localDate])
+  @@index([userId, reviewedAt])
+  @@index([flashcardId, reviewedAt])
+  @@map("flashcard_review_logs")
+}
+
+model FlashcardReminderLog {
+  id             String             @id @default(cuid())
+  userId         String
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  localDate      String
+  status         NotificationStatus
+  dueCount       Int
+  claimedAt      DateTime?
+  leaseExpiresAt DateTime?
+  sentAt         DateTime?
+  error          String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, localDate])
+  @@index([localDate])
+  @@index([status, leaseExpiresAt])
+  @@map("flashcard_reminder_logs")
+}
+
+model Habit {
+  id              String         @id @default(cuid())
+  title           String
+  description     String?
+  category        HabitCategory  @default(OTHER)
+  icon            String?
+  color           String?
+  frequency       HabitFrequency @default(DAILY)
+  scheduledDays   Int[]          @default([])
+  reminderEnabled Boolean        @default(false)
+  reminderTime    String?
+  startDate       DateTime       @db.Date
+  archivedAt      DateTime?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  completions  HabitCompletion[]
+  reminderLogs HabitReminderLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([id, userId])
+  @@index([userId, archivedAt])
+  @@index([userId, category])
+  @@index([reminderEnabled, reminderTime])
+  @@map("habits")
+}
+
+model HabitCompletion {
+  id            String   @id @default(cuid())
+  habitId       String
+  habit         Habit    @relation(fields: [habitId, userId], references: [id, userId], onDelete: Cascade)
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  completedDate DateTime @db.Date
+  note          String?
+
+  createdAt DateTime @default(now())
+
+  @@unique([habitId, completedDate])
+  @@index([userId, completedDate])
+  @@map("habit_completions")
+}
+
+model HabitReminderLog {
+  id             String             @id @default(cuid())
+  habitId        String
+  habit          Habit              @relation(fields: [habitId, userId], references: [id, userId], onDelete: Cascade)
+  userId         String
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  localDate      String
+  status         NotificationStatus
+  claimedAt      DateTime?
+  leaseExpiresAt DateTime?
+  sentAt         DateTime?
+  error          String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([habitId, localDate])
+  @@index([userId, localDate])
+  @@index([localDate])
+  @@index([status, leaseExpiresAt])
+  @@map("habit_reminder_logs")
+}
+
+model FocusSession {
+  id                     String             @id @default(cuid())
+  userId                 String
+  user                   User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId                 String?
+  task                   Task?              @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  type                   FocusSessionType   @default(FOCUS)
+  status                 FocusSessionStatus @default(IN_PROGRESS)
+  mode                   FocusSessionMode   @default(POMODORO)
+  plannedDurationSeconds Int
+  actualDurationSeconds  Int?
+  startedAt              DateTime           @default(now())
+  endedAt                DateTime?
+  interruptedAt          DateTime?
+
+  notificationLog FocusNotificationLog?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, startedAt])
+  @@index([userId, status])
+  @@index([userId, taskId])
+  @@map("focus_sessions")
+}
+
+model FocusDailyGoal {
+  id            String  @id @default(cuid())
+  userId        String  @unique
+  user          User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetMinutes Int     @default(120)
+  enabled       Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("focus_daily_goals")
+}
+
+model FocusNotificationLog {
+  id             String             @id @default(cuid())
+  sessionId      String             @unique
+  session        FocusSession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status         NotificationStatus
+  claimedAt      DateTime?
+  leaseExpiresAt DateTime?
+  sentAt         DateTime?
+  error          String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status, leaseExpiresAt])
+  @@map("focus_notification_logs")
+}
+
+model WeeklyReflection {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weekStart      DateTime @db.Date
+  wins           String   @default("")
+  challenges     String   @default("")
+  lessonsLearned String   @default("")
+  improvements   String   @default("")
+  weeklyRating   Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, weekStart])
+  @@map("weekly_reflections")
 }

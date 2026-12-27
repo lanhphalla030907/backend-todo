@@ -21,7 +21,9 @@
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "admin:promote": "node scripts/promote-admin.mjs promote",
-    "admin:demote": "node scripts/promote-admin.mjs demote"
+    "admin:demote": "node scripts/promote-admin.mjs demote",
+    "telegram:webhook:set": "node scripts/register-telegram-webhook.js",
+    "telegram:webhook:info": "node scripts/check-telegram-webhook.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
@@ -42,7 +44,8 @@
     "passport-jwt": "^4.0.1",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "sanitize-html": "^2.19.0"
   },
   "devDependencies": {
     "@nestjs/cli": "^12.0.0",
@@ -53,6 +56,7 @@
     "@types/express": "^5.0.0",
     "@types/node": "^24.0.0",
     "@types/passport-jwt": "^4.0.2",
+    "@types/sanitize-html": "^2.16.2",
     "@types/supertest": "^7.0.0",
     "@vitest/coverage-v8": "^4.1.2",
     "oxlint": "^1.58.0",

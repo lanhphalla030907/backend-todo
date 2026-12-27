@@ -39,6 +39,11 @@ export class NotesController {
     return this.notesService.findAll(userId, query);
   }
 
+  @Get('tags')
+  getTags(@CurrentUser('userId') userId: string) {
+    return this.notesService.getTags(userId);
+  }
+
   @Get(':id')
   findOne(
     @CurrentUser('userId') userId: string,

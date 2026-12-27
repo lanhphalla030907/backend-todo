@@ -5,9 +5,15 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { NoteCategory } from '../generated/prisma/enums.js';
 import { CreateNoteDto } from './dto/create-note.dto.js';
 import { UpdateNoteDto } from './dto/update-note.dto.js';
 import { QueryNoteDto } from './dto/query-note.dto.js';
+import {
+  hasMeaningfulContent,
+  normalizeTags,
+  sanitizeNoteContent,
+} from './note-sanitizer.js';
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 10;
@@ -17,6 +23,8 @@ const NOTE_SELECT = {
   id: true,
   title: true,
   content: true,
+  category: true,
+  tags: true,
   isPinned: true,
   createdAt: true,
   updatedAt: true,
@@ -28,11 +36,14 @@ export class NotesService {
 
   async create(userId: string, dto: CreateNoteDto) {
     const title = this.validateNonEmptyText(dto.title, 'title');
-    const content = this.validateNonEmptyText(dto.content, 'content');
+    const content = this.validateAndSanitizeContent(dto.content);
+    const tags = normalizeTags(dto.tags);
 
     const data: Prisma.NoteUncheckedCreateInput = {
       title,
       content,
+      category: dto.category ?? NoteCategory.OTHER,
+      tags,
       isPinned: dto.isPinned ?? false,
       userId,
     };
@@ -69,11 +80,34 @@ export class NotesService {
       ];
     }
 
+    if (query.category) {
+      where.category = query.category;
+    }
+
+    const filterTags = this.parseFilterTags(query.tag, query.tags);
+    if (filterTags.length === 1) {
+      where.tags = { has: filterTags[0] };
+    } else if (filterTags.length > 1) {
+      where.tags = { hasEvery: filterTags };
+    }
+
+    const secondaryOrder: Prisma.NoteOrderByWithRelationInput =
+      query.sortBy === 'createdAt'
+        ? { createdAt: 'desc' }
+        : query.sortBy === 'title'
+          ? { title: 'asc' }
+          : { updatedAt: 'desc' };
+
+    const orderBy: Prisma.NoteOrderByWithRelationInput[] = [
+      { isPinned: 'desc' },
+      secondaryOrder,
+    ];
+
     const [notes, total] = await Promise.all([
       this.prisma.note.findMany({
         where,
         select: NOTE_SELECT,
-        orderBy: [{ isPinned: 'desc' }, { updatedAt: 'desc' }],
+        orderBy,
         skip,
         take: limit,
       }),
@@ -88,6 +122,27 @@ export class NotesService {
         total,
         totalPages: total === 0 ? 0 : Math.ceil(total / limit),
       },
+    };
+  }
+
+  async getTags(userId: string) {
+    const rows = await this.prisma.note.findMany({
+      where: { userId },
+      select: { tags: true },
+    });
+
+    const unique = new Set<string>();
+    for (const row of rows) {
+      if (!Array.isArray(row.tags)) continue;
+      for (const tag of row.tags) {
+        if (typeof tag === 'string' && tag.trim()) {
+          unique.add(tag.trim().toLowerCase());
+        }
+      }
+    }
+
+    return {
+      data: Array.from(unique).sort((a, b) => a.localeCompare(b)),
     };
   }
 
@@ -123,7 +178,15 @@ export class NotesService {
     }
 
     if (dto.content !== undefined) {
-      updateData.content = this.validateNonEmptyText(dto.content, 'content');
+      updateData.content = this.validateAndSanitizeContent(dto.content);
+    }
+
+    if (dto.category !== undefined) {
+      updateData.category = dto.category;
+    }
+
+    if (dto.tags !== undefined) {
+      updateData.tags = normalizeTags(dto.tags);
     }
 
     if (dto.isPinned !== undefined) {
@@ -195,5 +258,25 @@ export class NotesService {
     }
 
     return value.trim();
+  }
+
+  private validateAndSanitizeContent(value: unknown): string {
+    if (typeof value !== 'string' || value.trim().length === 0) {
+      throw new BadRequestException('content cannot be empty');
+    }
+
+    const sanitized = sanitizeNoteContent(value);
+    if (!hasMeaningfulContent(sanitized)) {
+      throw new BadRequestException('content cannot be empty');
+    }
+
+    return sanitized;
+  }
+
+  private parseFilterTags(singleTag?: string, multiTags?: string): string[] {
+    const parts: string[] = [];
+    if (singleTag) parts.push(singleTag);
+    if (multiTags) parts.push(...multiTags.split(','));
+    return normalizeTags(parts);
   }
 }

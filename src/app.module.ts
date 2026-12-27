@@ -5,6 +5,10 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 import { NotesModule } from './notes/notes.module.js';
+import { FlashcardsModule } from './flashcards/flashcards.module.js';
+import { HabitsModule } from './habits/habits.module.js';
+import { FocusModule } from './focus/focus.module.js';
+import { WeeklyReviewModule } from './weekly-review/weekly-review.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { CalendarModule } from './calendar/calendar.module.js';
 import { NotificationSettingsModule } from './notification-settings/notification-settings.module.js';
@@ -20,6 +24,10 @@ import { RateLimitModule } from './rate-limit/rate-limit.module.js';
     AuthModule,
     TasksModule,
     NotesModule,
+    FlashcardsModule,
+    HabitsModule,
+    FocusModule,
+    WeeklyReviewModule,
     DashboardModule,
     CalendarModule,
     NotificationSettingsModule,

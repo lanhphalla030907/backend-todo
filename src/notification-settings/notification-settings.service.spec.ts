@@ -19,6 +19,9 @@ const baseSetting = {
   reminderMinutesBefore: 30,
   dailyReminderEnabled: true,
   dailyReminderTime: '20:00',
+  flashcardReminderEnabled: true,
+  flashcardReminderTime: '09:00',
+  focusNotificationEnabled: true,
   createdAt: fixedNow,
   updatedAt: fixedNow,
 };
@@ -97,6 +100,9 @@ describe('NotificationSettingsService', () => {
             reminderMinutesBefore: 30,
             dailyReminderEnabled: true,
             dailyReminderTime: '20:00',
+            flashcardReminderEnabled: true,
+            flashcardReminderTime: '09:00',
+            focusNotificationEnabled: true,
           },
         }),
       );
@@ -109,6 +115,9 @@ describe('NotificationSettingsService', () => {
           reminderMinutesBefore: 30,
           dailyReminderEnabled: true,
           dailyReminderTime: '20:00',
+          flashcardReminderEnabled: true,
+          flashcardReminderTime: '09:00',
+          focusNotificationEnabled: true,
           createdAt: fixedNow,
           updatedAt: fixedNow,
         },
@@ -217,6 +226,45 @@ describe('NotificationSettingsService', () => {
 
       await expect(
         service.updateSettings(mockUserId, { dailyReminderTime: '20:60' }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should update flashcardReminderEnabled and flashcardReminderTime independently and reject invalid HH:mm values', async () => {
+      prisma.notificationSetting.findUnique.mockResolvedValue(baseSetting);
+      prisma.notificationSetting.update.mockResolvedValue({
+        ...baseSetting,
+        flashcardReminderEnabled: false,
+        flashcardReminderTime: '07:45',
+      });
+
+      const updated = await service.updateSettings(mockUserId, {
+        flashcardReminderEnabled: false,
+        flashcardReminderTime: '07:45',
+      });
+
+      const updateArg = prisma.notificationSetting.update.mock.calls[0][0];
+      expect(updateArg.where).toEqual({ userId: mockUserId });
+      expect(updateArg.data).toEqual({
+        flashcardReminderEnabled: false,
+        flashcardReminderTime: '07:45',
+      });
+      expect(updateArg.data).not.toHaveProperty('dailyReminderEnabled');
+      expect(updateArg.data).not.toHaveProperty('dailyReminderTime');
+      expect(updated.data.flashcardReminderEnabled).toBe(false);
+      expect(updated.data.flashcardReminderTime).toBe('07:45');
+      expect(updated.data.dailyReminderEnabled).toBe(true);
+      expect(updated.data.dailyReminderTime).toBe('20:00');
+
+      await expect(
+        service.updateSettings(mockUserId, { flashcardReminderTime: '24:00' }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.updateSettings(mockUserId, { flashcardReminderTime: '9:00' }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.updateSettings(mockUserId, { flashcardReminderTime: '09:60' }),
       ).rejects.toThrow(BadRequestException);
     });
 

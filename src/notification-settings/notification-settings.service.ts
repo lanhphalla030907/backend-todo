@@ -7,6 +7,7 @@ import {
   DAILY_REMINDER_TIME_REGEX,
   DEFAULT_DAILY_REMINDER_TIME,
 } from '../notifications/daily-reminder.service.js';
+import { DEFAULT_FLASHCARD_REMINDER_TIME } from '../notifications/flashcard-reminder.service.js';
 import { UpdateNotificationSettingsDto } from './dto/update-notification-settings.dto.js';
 
 const TELEGRAM_LINK_TOKEN_TTL_MS = 10 * 60 * 1000; // 10 minutes
@@ -21,6 +22,9 @@ const NOTIFICATION_SETTING_SELECT = {
   reminderMinutesBefore: true,
   dailyReminderEnabled: true,
   dailyReminderTime: true,
+  flashcardReminderEnabled: true,
+  flashcardReminderTime: true,
+  focusNotificationEnabled: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -33,6 +37,9 @@ export interface NotificationSettingsResponse {
   reminderMinutesBefore: number;
   dailyReminderEnabled: boolean;
   dailyReminderTime: string;
+  flashcardReminderEnabled: boolean;
+  flashcardReminderTime: string;
+  focusNotificationEnabled: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -93,6 +100,23 @@ export class NotificationSettingsService {
         );
       }
       updateData.dailyReminderTime = dto.dailyReminderTime;
+    }
+
+    if (dto.flashcardReminderEnabled !== undefined) {
+      updateData.flashcardReminderEnabled = dto.flashcardReminderEnabled;
+    }
+
+    if (dto.flashcardReminderTime !== undefined) {
+      if (!DAILY_REMINDER_TIME_REGEX.test(dto.flashcardReminderTime)) {
+        throw new BadRequestException(
+          'flashcardReminderTime must be in HH:mm format (00:00 to 23:59)',
+        );
+      }
+      updateData.flashcardReminderTime = dto.flashcardReminderTime;
+    }
+
+    if (dto.focusNotificationEnabled !== undefined) {
+      updateData.focusNotificationEnabled = dto.focusNotificationEnabled;
     }
 
     if (Object.keys(updateData).length === 0) {
@@ -253,6 +277,9 @@ export class NotificationSettingsService {
         reminderMinutesBefore: 30,
         dailyReminderEnabled: true,
         dailyReminderTime: DEFAULT_DAILY_REMINDER_TIME,
+        flashcardReminderEnabled: true,
+        flashcardReminderTime: DEFAULT_FLASHCARD_REMINDER_TIME,
+        focusNotificationEnabled: true,
       },
       select: NOTIFICATION_SETTING_SELECT,
     });
@@ -266,6 +293,9 @@ export class NotificationSettingsService {
     reminderMinutesBefore: number;
     dailyReminderEnabled: boolean;
     dailyReminderTime: string;
+    flashcardReminderEnabled: boolean;
+    flashcardReminderTime: string;
+    focusNotificationEnabled: boolean;
     createdAt: Date;
     updatedAt: Date;
   }): NotificationSettingsResponse {
@@ -277,6 +307,9 @@ export class NotificationSettingsService {
       reminderMinutesBefore: setting.reminderMinutesBefore,
       dailyReminderEnabled: setting.dailyReminderEnabled,
       dailyReminderTime: setting.dailyReminderTime,
+      flashcardReminderEnabled: setting.flashcardReminderEnabled,
+      flashcardReminderTime: setting.flashcardReminderTime,
+      focusNotificationEnabled: setting.focusNotificationEnabled,
       createdAt: setting.createdAt,
       updatedAt: setting.updatedAt,
     };

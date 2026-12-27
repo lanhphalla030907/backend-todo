@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import { AuthController } from './auth.controller.js';
+import { AuthController, getRefreshCookieBaseOptions } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -75,5 +75,66 @@ describe('AuthController cookie evidence', () => {
     expect(body.accessToken).toBe('access-2');
     console.log('REFRESH_COOKIE=' + JSON.stringify(cookies[0].opts));
     console.log('REFRESH_BODY=' + JSON.stringify(body));
+  });
+
+  it('uses same-origin proxy defaults in production (HttpOnly, Secure, SameSite=Lax, Path=/api/auth)', () => {
+    expect(getRefreshCookieBaseOptions({ NODE_ENV: 'production' })).toEqual({
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      path: '/api/auth',
+    });
+  });
+
+  it('uses /auth path and non-secure cookie in development by default', () => {
+    expect(getRefreshCookieBaseOptions({ NODE_ENV: 'development' })).toEqual({
+      httpOnly: true,
+      secure: false,
+      sameSite: 'lax',
+      path: '/auth',
+    });
+  });
+
+  it('supports REFRESH_COOKIE_PATH and REFRESH_COOKIE_SAME_SITE env overrides', () => {
+    expect(
+      getRefreshCookieBaseOptions({
+        NODE_ENV: 'production',
+        REFRESH_COOKIE_PATH: '/auth',
+        REFRESH_COOKIE_SAME_SITE: 'none',
+      }),
+    ).toEqual({
+      httpOnly: true,
+      secure: true,
+      sameSite: 'none',
+      path: '/auth',
+    });
+  });
+
+  it('logout clears cookie with the exact same attributes used to set it', async () => {
+    const prevEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      authService.logout.mockResolvedValue({ message: 'Logout successful' });
+      const cleared: Array<{ name: string; opts: unknown }> = [];
+      const res = {
+        clearCookie: (name: string, opts: unknown) => cleared.push({ name, opts }),
+      };
+      const req = { cookies: { tomorrow_refresh: 'refresh-1' } };
+
+      await controller.logout(req as any, res as any);
+
+      expect(cleared).toHaveLength(1);
+      expect(cleared[0]).toEqual({
+        name: 'tomorrow_refresh',
+        opts: {
+          httpOnly: true,
+          secure: true,
+          sameSite: 'lax',
+          path: '/api/auth',
+        },
+      });
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+    }
   });
 });

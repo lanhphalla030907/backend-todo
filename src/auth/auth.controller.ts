@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Post, Req, Res } from '@nestjs/common';
-import type { Request, Response } from 'express';
+import type { CookieOptions, Request, Response } from 'express';
 import { UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { CurrentUser } from './decorators/current-user.decorator.js';
@@ -7,6 +7,33 @@ import { AuthService } from './auth.service.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RateLimit } from '../rate-limit/rate-limit.decorator.js';
+
+const REFRESH_COOKIE_NAME = 'tomorrow_refresh';
+const REFRESH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+function parseSameSite(raw: string | undefined): CookieOptions['sameSite'] {
+  const normalized = raw?.trim().toLowerCase();
+  if (normalized === 'strict' || normalized === 'none' || normalized === 'lax') {
+    return normalized;
+  }
+  return 'lax';
+}
+
+export function getRefreshCookieBaseOptions(
+  env: NodeJS.ProcessEnv = process.env,
+): CookieOptions {
+  const isProduction = env.NODE_ENV?.trim().toLowerCase() === 'production';
+  const defaultPath = isProduction ? '/api/auth' : '/auth';
+  const path = env.REFRESH_COOKIE_PATH?.trim() || defaultPath;
+  const sameSite = parseSameSite(env.REFRESH_COOKIE_SAME_SITE);
+
+  return {
+    httpOnly: true,
+    secure: isProduction || sameSite === 'none',
+    sameSite,
+    path,
+  };
+}
 
 @Controller('auth')
 export class AuthController {
@@ -30,14 +57,9 @@ export class AuthController {
       ipAddress: req.ip,
     });
 
-    const isProduction = process.env.NODE_ENV === 'production';
-
-    res.cookie('tomorrow_refresh', result.refreshToken, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: isProduction ? 'none' : 'lax',
-      path: '/auth',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+    res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, {
+      ...getRefreshCookieBaseOptions(),
+      maxAge: REFRESH_COOKIE_MAX_AGE_MS,
     });
 
     return {
@@ -56,14 +78,9 @@ export class AuthController {
       req.cookies?.tomorrow_refresh,
     );
 
-    const isProduction = process.env.NODE_ENV === 'production';
-
-    res.cookie('tomorrow_refresh', result.refreshToken, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: isProduction ? 'none' : 'lax',
-      path: '/auth',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+    res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, {
+      ...getRefreshCookieBaseOptions(),
+      maxAge: REFRESH_COOKIE_MAX_AGE_MS,
     });
 
     return {
@@ -76,12 +93,7 @@ export class AuthController {
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await this.authService.logout(req.cookies?.tomorrow_refresh);
 
-    res.clearCookie('tomorrow_refresh', {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-      path: '/auth',
-    });
+    res.clearCookie(REFRESH_COOKIE_NAME, getRefreshCookieBaseOptions());
 
     return { message: 'Logout successful' };
   }

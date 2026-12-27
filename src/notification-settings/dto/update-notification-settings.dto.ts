@@ -34,4 +34,19 @@ export class UpdateNotificationSettingsDto {
     message: 'dailyReminderTime must be in HH:mm format (00:00 to 23:59)',
   })
   dailyReminderTime?: string;
+
+  @IsOptional()
+  @IsBoolean({ message: 'flashcardReminderEnabled must be a boolean' })
+  flashcardReminderEnabled?: boolean;
+
+  @IsOptional()
+  @IsString({ message: 'flashcardReminderTime must be a string' })
+  @Matches(DAILY_REMINDER_TIME_REGEX, {
+    message: 'flashcardReminderTime must be in HH:mm format (00:00 to 23:59)',
+  })
+  flashcardReminderTime?: string;
+
+  @IsOptional()
+  @IsBoolean({ message: 'focusNotificationEnabled must be a boolean' })
+  focusNotificationEnabled?: boolean;
 }
